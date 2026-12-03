@@ -13,6 +13,7 @@ import FavoritesPanel, {
 import HistoryPanel, {
   type HistoryItem,
 } from "./components/HistoryPanel";
+import { amiri } from "./fonts";
 import verses from "./data/quran.json";
 import { surahNames } from "./data/surahNames";
 
@@ -710,13 +711,33 @@ const saveBestResultToHistory = () => {
   return (
     <main className="min-h-screen bg-linear-to-br from-slate-950 via-emerald-950 to-slate-900 text-white">
 
-      <div className="max-w-6xl mx-auto px-6 py-12">
+      <div className="max-w-6xl mx-auto px-4 py-8 sm:px-6 sm:py-12">
 
         <div className="text-center">
 
-          <h1 className="text-6xl text-amber-300 mb-4">
-            ﷽
-          </h1>
+          <section className="mb-4 sm:mb-8">
+            <h1 className="text-sm font-semibold tracking-wide text-amber-300">
+              Sourate Sâd (38), verset 29
+            </h1>
+
+            <p
+              lang="ar"
+              dir="rtl"
+              className={`${amiri.className} mx-auto mt-3 max-w-4xl text-2xl leading-[1.8] text-amber-100 sm:text-3xl`}
+            >
+              كِتَابٌ أَنْزَلْنَاهُ إِلَيْكَ مُبَارَكٌ لِيَدَّبَّرُوا آيَاتِهِ وَلِيَتَذَكَّرَ أُولُو الْأَلْبَابِ
+            </p>
+
+            <p
+              lang="fr"
+              className="mx-auto mt-3 max-w-3xl text-sm leading-relaxed text-slate-300 sm:text-base"
+            >
+              « Voici un Livre béni que Nous avons fait descendre vers toi afin
+              qu&apos;ils méditent ses versets et que les doués d&apos;intelligence
+              réfléchissent. »
+            </p>
+
+          </section>
 
           <h2 className="text-5xl font-bold">
             AyaScan
@@ -726,17 +747,22 @@ const saveBestResultToHistory = () => {
             Quran Finder
           </p>
 
-          <p className="mt-6 text-slate-400">
+          <p className="mt-4 text-slate-400 sm:mt-6">
             Retrouvez instantanément une
             sourate à partir d&apos;une récitation.
           </p>
 
-          <div className="mt-10 flex justify-center">
+          <div className="mt-8 flex justify-center sm:mt-10">
             <BasmalaButton
               onClick={startListening}
               listening={listening}
             />
           </div>
+
+          <p className="mt-4 text-sm text-slate-400">
+            La reconnaissance vocale dépend de votre navigateur et peut faire appel à un service externe.
+            Consultez ses réglages de confidentialité.
+          </p>
 
           <div className="mt-6 text-emerald-300">
             {status}
@@ -761,6 +787,43 @@ const saveBestResultToHistory = () => {
             </button>
 
           </div>
+
+          <details className="mx-auto mt-3 max-w-3xl text-left">
+            <summary className="cursor-pointer rounded-lg py-2 text-center text-sm text-amber-200 underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 sm:text-base">
+              Lire l&apos;explication du verset
+            </summary>
+            <div className="space-y-3 rounded-2xl bg-slate-900/40 p-4 text-sm leading-relaxed text-slate-300 sm:p-5 sm:text-base">
+              <p>
+                Ce verset met en évidence deux objectifs majeurs de la
+                révélation du Coran :
+              </p>
+              <ol className="list-decimal space-y-2 pl-5">
+                <li>
+                  Méditer ses versets (liyaddabbarû âyâtih), c&apos;est-à-dire
+                  réfléchir profondément à leur sens et à leurs enseignements.
+                </li>
+                <li>
+                  Se rappeler et tirer des leçons (liyatadhakkara ulû
+                  al-albâb), pour ceux qui possèdent une intelligence saine et
+                  un cœur réceptif.
+                </li>
+              </ol>
+              <p>
+                Le mot arabe{" "}
+                <span lang="ar" dir="rtl" className={amiri.className}>
+                  تَدَبُّر
+                </span>{" "}
+                (tadabbur) ne signifie pas seulement lire ou comprendre, mais
+                contempler les conséquences, les sagesses et les enseignements
+                des versets pour les appliquer dans sa vie.
+              </p>
+              <p>
+                C&apos;est l&apos;un des versets les plus cités lorsqu&apos;on parle de
+                l&apos;importance de la réflexion sur le Coran et non de la simple
+                récitation.
+              </p>
+            </div>
+          </details>
 
         </div>
 
