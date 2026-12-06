@@ -3,7 +3,7 @@
 
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import BasmalaButton from "./components/BasmalaButton";
 import BestMatchCard from "./components/BestMatchCard";
@@ -31,6 +31,28 @@ type SearchResult = {
   verse: Verse;
   score: number;
   occurrences?: Verse[];
+};
+
+type SearchDiagnosticCapture = {
+  query: string;
+  normalizedQuery: string;
+  results: SearchResult[];
+};
+
+type SearchDiagnosticApi = {
+  runSearch: (text: string) => void;
+  getLastCapture: () => SearchDiagnosticCapture | null;
+  normalizeArabic: typeof normalizeArabic;
+  wordSimilarity: typeof wordSimilarity;
+  inspectIndex: () => {
+    corpusVerseCount: number;
+    normalizedVerseTokens: string[][];
+    documentFrequencyEntries: [string, number][];
+  };
+};
+
+type SearchDiagnosticWindow = Window & {
+  __AYA_SCAN_SEARCH_DIAGNOSTICS__?: SearchDiagnosticApi;
 };
 
 type RecognitionEvent = {
@@ -129,6 +151,14 @@ function wordSimilarity(first: string, second: string): number {
   );
 }
 
+function cloneSearchResults(results: SearchResult[]): SearchResult[] {
+  return results.map((result) => ({
+    ...result,
+    verse: { ...result.verse },
+    occurrences: result.occurrences?.map((verse) => ({ ...verse })),
+  }));
+}
+
 // Préparation du corpus coranique
 const quranVerses = verses as Verse[];
 
@@ -168,6 +198,8 @@ const [historyLoaded, setHistoryLoaded] = useState(false);
 
   const recognitionRef = useRef<RecognitionType | null>(null);
   const latestBestResultRef = useRef<SearchResult | null>(null);
+  const searchDiagnosticCaptureRef =
+    useRef<SearchDiagnosticCapture | null>(null);
   const shouldContinueListeningRef = useRef(false);
   const sessionBaseTranscriptRef = useRef("");
   const transcriptRef = useRef("");
@@ -374,10 +406,18 @@ const saveBestResultToHistory = () => {
   latestBestResultRef.current = null;
 };
   // Recherche intelligente des versets
-  const findVerse = (text: string) => {
+  const findVerse = useCallback((text: string) => {
     const normalizedInput = normalizeArabic(text);
 
     if (!normalizedInput) {
+      if (process.env.NODE_ENV === "development") {
+        searchDiagnosticCaptureRef.current = {
+          query: text,
+          normalizedQuery: normalizedInput,
+          results: [],
+        };
+      }
+
       setResults([]);
       return;
     }
@@ -387,6 +427,14 @@ const saveBestResultToHistory = () => {
     ];
 
     if (uniqueWords.length === 0) {
+      if (process.env.NODE_ENV === "development") {
+        searchDiagnosticCaptureRef.current = {
+          query: text,
+          normalizedQuery: normalizedInput,
+          results: [],
+        };
+      }
+
       setResults([]);
       return;
     }
@@ -510,6 +558,14 @@ const saveBestResultToHistory = () => {
       .sort((a, b) => b.score - a.score)
       .slice(0, 5);
 
+    if (process.env.NODE_ENV === "development") {
+      searchDiagnosticCaptureRef.current = {
+        query: text,
+        normalizedQuery: normalizedInput,
+        results: rankedResults,
+      };
+    }
+
     // Une transcription intermédiaire moins bonne ne remplace pas
     // une correspondance déjà plus fiable.
     if (rankedResults.length > 0) {
@@ -526,7 +582,46 @@ const saveBestResultToHistory = () => {
         latestBestResultRef.current = newBest;
       }
     }
-  };
+  }, [setResults]);
+
+  // Temporary diagnostics for capturing the current search engine in development.
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development") {
+      return;
+    }
+
+    const diagnosticWindow = window as SearchDiagnosticWindow;
+    const diagnostics: SearchDiagnosticApi = {
+      runSearch: findVerse,
+      getLastCapture: () => {
+        const capture = searchDiagnosticCaptureRef.current;
+
+        return capture
+          ? {
+              ...capture,
+              results: cloneSearchResults(capture.results),
+            }
+          : null;
+      },
+      normalizeArabic,
+      wordSimilarity,
+      inspectIndex: () => ({
+        corpusVerseCount: quranVerses.length,
+        normalizedVerseTokens: normalizedVerseTokens.map((tokens) => [
+          ...tokens,
+        ]),
+        documentFrequencyEntries: [...documentFrequency.entries()],
+      }),
+    };
+
+    diagnosticWindow.__AYA_SCAN_SEARCH_DIAGNOSTICS__ = diagnostics;
+
+    return () => {
+      if (diagnosticWindow.__AYA_SCAN_SEARCH_DIAGNOSTICS__ === diagnostics) {
+        delete diagnosticWindow.__AYA_SCAN_SEARCH_DIAGNOSTICS__;
+      }
+    };
+  }, [findVerse]);
 
   // Créer une session de reconnaissance vocale.
   // Le navigateur peut interrompre une session après une pause : on la relance
