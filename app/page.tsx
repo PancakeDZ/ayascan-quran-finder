@@ -638,13 +638,18 @@ const saveBestResultToHistory = () => {
       }
     };
   }, [findVerse]);
+   // Activer les diagnostics en développement et sur Vercel Preview uniquement.
+  const voiceDiagnosticsEnabled =
+    process.env.NODE_ENV === "development" ||
+    process.env.NEXT_PUBLIC_VERCEL_ENV === "preview";
+
   // Enregistrer les événements techniques de reconnaissance vocale.
   const logVoiceDiagnostic = (
     sessionId: number,
     event: string,
     details?: string
   ) => {
-    if (process.env.NODE_ENV !== "development") return;
+    if (!voiceDiagnosticsEnabled) return;
 
     const entry = {
       time: new Date().toLocaleTimeString(),
@@ -958,7 +963,7 @@ const saveBestResultToHistory = () => {
 
           </div>
 
-          {process.env.NODE_ENV === "development" && (
+          {voiceDiagnosticsEnabled && (
             <details className="mx-auto mt-3 max-w-3xl text-left">
               <summary className="cursor-pointer rounded-lg py-2 text-center text-sm text-amber-200 underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300">
                 Diagnostic vocal (développement)
