@@ -75,6 +75,13 @@ type RecognitionType = {
   onresult: ((event: RecognitionEvent) => void) | null;
   onerror: ((event: { error: string }) => void) | null;
   onend: (() => void) | null;
+  onstart?: (() => void) | null;
+  onaudiostart?: (() => void) | null;
+  onaudioend?: (() => void) | null;
+  onsoundstart?: (() => void) | null;
+  onsoundend?: (() => void) | null;
+  onspeechstart?: (() => void) | null;
+  onspeechend?: (() => void) | null;
 };
 
 // Clé de sauvegarde des favoris dans le navigateur
@@ -189,7 +196,16 @@ export default function Home() {
 
   const [results, setResults] = useState<SearchResult[]>([]);
   const [listening, setListening] = useState(false);
+  const [voiceDiagnosticLog, setVoiceDiagnosticLog] = useState<
+    Array<{
+      time: string;
+      sessionId: number;
+      event: string;
+      details?: string;
+    }>
+  >([]);
 
+  const voiceDiagnosticSessionRef = useRef(0);
   // Gestion des favoris
   const [favorites, setFavorites] = useState<FavoriteItem[]>([]);
   const [favoritesLoaded, setFavoritesLoaded] = useState(false);
@@ -622,7 +638,25 @@ const saveBestResultToHistory = () => {
       }
     };
   }, [findVerse]);
+  // Enregistrer les événements techniques de reconnaissance vocale.
+  const logVoiceDiagnostic = (
+    sessionId: number,
+    event: string,
+    details?: string
+  ) => {
+    if (process.env.NODE_ENV !== "development") return;
 
+    const entry = {
+      time: new Date().toLocaleTimeString(),
+      sessionId,
+      event,
+      details,
+    };
+
+    setVoiceDiagnosticLog((previous) =>
+      [...previous, entry].slice(-60)
+    );
+  };
   // Créer une session de reconnaissance vocale.
   // Le navigateur peut interrompre une session après une pause : on la relance
   // automatiquement en conservant le texte déjà reconnu.
@@ -646,20 +680,57 @@ const saveBestResultToHistory = () => {
       return;
     }
 
+    const sessionId = ++voiceDiagnosticSessionRef.current;
+
     const recognition = new SpeechRecognitionConstructor();
     recognitionRef.current = recognition;
+
+    logVoiceDiagnostic(sessionId, "instance-created");
     recognition.lang = "ar-SA";
     recognition.continuous = true;
     recognition.interimResults = true;
+    recognition.onstart = () => {
+      if (recognitionRef.current !== recognition) return;
+      logVoiceDiagnostic(sessionId, "onstart");
+    };
+    recognition.onaudiostart = () => {
+      if (recognitionRef.current !== recognition) return;
+      logVoiceDiagnostic(sessionId, "onaudiostart");
+    };
+    recognition.onaudioend = () => {
+      if (recognitionRef.current !== recognition) return;
+      logVoiceDiagnostic(sessionId, "onaudioend");
+    };
 
+    recognition.onsoundstart = () => {
+      if (recognitionRef.current !== recognition) return;
+      logVoiceDiagnostic(sessionId, "onsoundstart");
+    };
+
+    recognition.onsoundend = () => {
+      if (recognitionRef.current !== recognition) return;
+      logVoiceDiagnostic(sessionId, "onsoundend");
+    };
+    recognition.onspeechstart = () => {
+      if (recognitionRef.current !== recognition) return;
+      logVoiceDiagnostic(sessionId, "onspeechstart");
+    };
+    recognition.onspeechend = () => {
+      if (recognitionRef.current !== recognition) return;
+      logVoiceDiagnostic(sessionId, "onspeechend");
+    };
     recognition.onresult = (event) => {
       if (recognitionRef.current !== recognition) return;
+      logVoiceDiagnostic(
+        sessionId,
+        "onresult",
+        `results=${event.results.length}`
+      );
 
       const sessionText = Array.from(
         { length: event.results.length },
         (_, index) => event.results[index][0].transcript
       ).join(" ").trim();
-
       const recognizedText = [
         sessionBaseTranscriptRef.current,
         sessionText,
@@ -675,6 +746,7 @@ const saveBestResultToHistory = () => {
 
     recognition.onerror = (event) => {
       if (recognitionRef.current !== recognition) return;
+      logVoiceDiagnostic(sessionId, "onerror", event.error);
 
       const errorMessages: Record<string, string> = {
         "not-allowed": "❌ Accès au microphone refusé. Autorisez le microphone dans votre navigateur.",
@@ -702,6 +774,7 @@ const saveBestResultToHistory = () => {
     };
 
     recognition.onend = () => {
+      logVoiceDiagnostic(sessionId, "onend");
       if (recognitionRef.current !== recognition) return;
 
       recognitionRef.current = null;
@@ -727,8 +800,10 @@ const saveBestResultToHistory = () => {
     };
 
     try {
+      logVoiceDiagnostic(sessionId, "start-called");
       recognition.start();
     } catch {
+      logVoiceDiagnostic(sessionId, "start-exception");
       recognitionRef.current = null;
       shouldContinueListeningRef.current = false;
       saveBestResultToHistory();
@@ -882,6 +957,26 @@ const saveBestResultToHistory = () => {
             </button>
 
           </div>
+
+          {process.env.NODE_ENV === "development" && (
+            <details className="mx-auto mt-3 max-w-3xl text-left">
+              <summary className="cursor-pointer rounded-lg py-2 text-center text-sm text-amber-200 underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300">
+                Diagnostic vocal (développement)
+              </summary>
+              <ol className="mt-2 max-h-64 space-y-1 overflow-y-auto rounded-xl bg-slate-950/70 p-3 font-mono text-xs text-slate-300">
+                {voiceDiagnosticLog.length === 0 ? (
+                  <li>Aucun événement enregistré.</li>
+                ) : (
+                  voiceDiagnosticLog.map((entry, index) => (
+                    <li key={`${entry.sessionId}-${index}`}>
+                      {entry.time} · session {entry.sessionId} · {entry.event}
+                      {entry.details ? ` · ${entry.details}` : ""}
+                    </li>
+                  ))
+                )}
+              </ol>
+            </details>
+          )}
 
           <details className="mx-auto mt-3 max-w-3xl text-left">
             <summary className="cursor-pointer rounded-lg py-2 text-center text-sm text-amber-200 underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 sm:text-base">
