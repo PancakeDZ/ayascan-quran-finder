@@ -667,11 +667,27 @@ const saveBestResultToHistory = () => {
   // Le navigateur peut interrompre une session après une pause : on la relance
   // automatiquement en conservant le texte déjà reconnu.
   const startRecognitionSession = () => {
+    const requestedSessionId = voiceDiagnosticSessionRef.current + 1;
+    logVoiceDiagnostic(requestedSessionId, "start-session-requested");
+
     if (
       !shouldContinueListeningRef.current ||
       recognitionRef.current ||
       recognitionStoppingRef.current
     ) {
+      if (recognitionRef.current) {
+        logVoiceDiagnostic(
+          requestedSessionId,
+          "start-session-blocked",
+          "active-instance"
+        );
+      } else if (recognitionStoppingRef.current) {
+        logVoiceDiagnostic(
+          requestedSessionId,
+          "start-session-blocked",
+          "stopping-instance"
+        );
+      }
       return;
     }
 
@@ -794,9 +810,21 @@ const saveBestResultToHistory = () => {
 
     recognition.onend = () => {
       logVoiceDiagnostic(sessionId, "onend");
+      const endingState =
+        recognitionRef.current === recognition
+          ? "active-instance"
+          : recognitionStoppingRef.current === recognition
+            ? "stopping-instance"
+            : "stale-instance";
+      logVoiceDiagnostic(
+        sessionId,
+        "recognition-onend",
+        `state=${endingState}`
+      );
 
       if (recognitionStoppingRef.current === recognition) {
         recognitionStoppingRef.current = null;
+        logVoiceDiagnostic(sessionId, "stopping-instance-released");
         if (shouldContinueListeningRef.current) {
           startRecognitionSession();
         }
@@ -817,8 +845,10 @@ const saveBestResultToHistory = () => {
 
         restartTimeoutRef.current = setTimeout(() => {
           restartTimeoutRef.current = null;
+          logVoiceDiagnostic(sessionId, "restart-timeout-fired");
           startRecognitionSession();
         }, 350);
+        logVoiceDiagnostic(sessionId, "restart-timeout-scheduled");
         return;
       }
 
@@ -829,7 +859,9 @@ const saveBestResultToHistory = () => {
 
     try {
       logVoiceDiagnostic(sessionId, "start-called");
+      logVoiceDiagnostic(sessionId, "recognition-start-called");
       recognition.start();
+      logVoiceDiagnostic(sessionId, "recognition-start-returned");
     } catch {
       logVoiceDiagnostic(sessionId, "start-exception");
       recognitionRef.current = null;
@@ -842,6 +874,10 @@ const saveBestResultToHistory = () => {
 
   // Effacer les résultats et annuler toute reprise automatique.
   const clearResults = () => {
+    logVoiceDiagnostic(
+      voiceDiagnosticSessionRef.current,
+      "clearResults-called"
+    );
     shouldContinueListeningRef.current = false;
 
     if (restartTimeoutRef.current) {
@@ -852,7 +888,17 @@ const saveBestResultToHistory = () => {
     const recognition = recognitionRef.current;
     if (recognition) recognitionStoppingRef.current = recognition;
     recognitionRef.current = null;
-    if (recognition) recognition.stop();
+    if (recognition) {
+      logVoiceDiagnostic(
+        voiceDiagnosticSessionRef.current,
+        "recognition-stop-called"
+      );
+      recognition.stop();
+      logVoiceDiagnostic(
+        voiceDiagnosticSessionRef.current,
+        "recognition-stop-returned"
+      );
+    }
 
     latestBestResultRef.current = null;
     transcriptRef.current = "";
@@ -865,6 +911,10 @@ const saveBestResultToHistory = () => {
 
   // Arrêter l'écoute sans effacer le texte ni les résultats.
   const stopListening = () => {
+    logVoiceDiagnostic(
+      voiceDiagnosticSessionRef.current,
+      "stopListening-called"
+    );
     shouldContinueListeningRef.current = false;
 
     if (restartTimeoutRef.current) {
@@ -877,7 +927,17 @@ const saveBestResultToHistory = () => {
     const recognition = recognitionRef.current;
     if (recognition) recognitionStoppingRef.current = recognition;
     recognitionRef.current = null;
-    if (recognition) recognition.stop();
+    if (recognition) {
+      logVoiceDiagnostic(
+        voiceDiagnosticSessionRef.current,
+        "recognition-stop-called"
+      );
+      recognition.stop();
+      logVoiceDiagnostic(
+        voiceDiagnosticSessionRef.current,
+        "recognition-stop-returned"
+      );
+    }
 
     setListening(false);
     setStatus("⏹️ Récitation arrêtée.");
@@ -885,6 +945,11 @@ const saveBestResultToHistory = () => {
 
   // Démarrer une nouvelle récitation.
   const startListening = () => {
+    const sessionId =
+      voiceDiagnosticSessionRef.current +
+      (recognitionRef.current || shouldContinueListeningRef.current ? 0 : 1);
+    logVoiceDiagnostic(sessionId, "startListening-called");
+
     if (recognitionRef.current || shouldContinueListeningRef.current) return;
 
     shouldContinueListeningRef.current = true;
