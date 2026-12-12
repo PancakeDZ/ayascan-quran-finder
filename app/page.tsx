@@ -213,6 +213,7 @@ export default function Home() {
 const [historyLoaded, setHistoryLoaded] = useState(false);
 
   const recognitionRef = useRef<RecognitionType | null>(null);
+  const recognitionStoppingRef = useRef<RecognitionType | null>(null);
   const latestBestResultRef = useRef<SearchResult | null>(null);
   const searchDiagnosticCaptureRef =
     useRef<SearchDiagnosticCapture | null>(null);
@@ -666,7 +667,11 @@ const saveBestResultToHistory = () => {
   // Le navigateur peut interrompre une session après une pause : on la relance
   // automatiquement en conservant le texte déjà reconnu.
   const startRecognitionSession = () => {
-    if (!shouldContinueListeningRef.current || recognitionRef.current) {
+    if (
+      !shouldContinueListeningRef.current ||
+      recognitionRef.current ||
+      recognitionStoppingRef.current
+    ) {
       return;
     }
 
@@ -689,39 +694,42 @@ const saveBestResultToHistory = () => {
 
     const recognition = new SpeechRecognitionConstructor();
     recognitionRef.current = recognition;
+    const isRecognitionTracked = () =>
+      recognitionRef.current === recognition ||
+      recognitionStoppingRef.current === recognition;
 
     logVoiceDiagnostic(sessionId, "instance-created");
     recognition.lang = "ar-SA";
     recognition.continuous = true;
     recognition.interimResults = true;
     recognition.onstart = () => {
-      if (recognitionRef.current !== recognition) return;
+      if (!isRecognitionTracked()) return;
       logVoiceDiagnostic(sessionId, "onstart");
     };
     recognition.onaudiostart = () => {
-      if (recognitionRef.current !== recognition) return;
+      if (!isRecognitionTracked()) return;
       logVoiceDiagnostic(sessionId, "onaudiostart");
     };
     recognition.onaudioend = () => {
-      if (recognitionRef.current !== recognition) return;
+      if (!isRecognitionTracked()) return;
       logVoiceDiagnostic(sessionId, "onaudioend");
     };
 
     recognition.onsoundstart = () => {
-      if (recognitionRef.current !== recognition) return;
+      if (!isRecognitionTracked()) return;
       logVoiceDiagnostic(sessionId, "onsoundstart");
     };
 
     recognition.onsoundend = () => {
-      if (recognitionRef.current !== recognition) return;
+      if (!isRecognitionTracked()) return;
       logVoiceDiagnostic(sessionId, "onsoundend");
     };
     recognition.onspeechstart = () => {
-      if (recognitionRef.current !== recognition) return;
+      if (!isRecognitionTracked()) return;
       logVoiceDiagnostic(sessionId, "onspeechstart");
     };
     recognition.onspeechend = () => {
-      if (recognitionRef.current !== recognition) return;
+      if (!isRecognitionTracked()) return;
       logVoiceDiagnostic(sessionId, "onspeechend");
     };
     recognition.onresult = (event) => {
@@ -750,7 +758,12 @@ const saveBestResultToHistory = () => {
     };
 
     recognition.onerror = (event) => {
-      if (recognitionRef.current !== recognition) return;
+      if (recognitionRef.current !== recognition) {
+        if (recognitionStoppingRef.current === recognition) {
+          logVoiceDiagnostic(sessionId, "onerror", event.error);
+        }
+        return;
+      }
       logVoiceDiagnostic(sessionId, "onerror", event.error);
 
       const errorMessages: Record<string, string> = {
@@ -769,6 +782,7 @@ const saveBestResultToHistory = () => {
       }
 
       shouldContinueListeningRef.current = false;
+      recognitionStoppingRef.current = recognition;
       recognitionRef.current = null;
       saveBestResultToHistory();
       setListening(false);
@@ -780,6 +794,15 @@ const saveBestResultToHistory = () => {
 
     recognition.onend = () => {
       logVoiceDiagnostic(sessionId, "onend");
+
+      if (recognitionStoppingRef.current === recognition) {
+        recognitionStoppingRef.current = null;
+        if (shouldContinueListeningRef.current) {
+          startRecognitionSession();
+        }
+        return;
+      }
+
       if (recognitionRef.current !== recognition) return;
 
       recognitionRef.current = null;
@@ -827,6 +850,7 @@ const saveBestResultToHistory = () => {
     }
 
     const recognition = recognitionRef.current;
+    if (recognition) recognitionStoppingRef.current = recognition;
     recognitionRef.current = null;
     if (recognition) recognition.stop();
 
@@ -851,6 +875,7 @@ const saveBestResultToHistory = () => {
     saveBestResultToHistory();
 
     const recognition = recognitionRef.current;
+    if (recognition) recognitionStoppingRef.current = recognition;
     recognitionRef.current = null;
     if (recognition) recognition.stop();
 
